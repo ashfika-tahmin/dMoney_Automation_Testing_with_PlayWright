@@ -1,21 +1,24 @@
-const { expect } = require('@playwright/test');
-const { readLatestOtp } = require('../utils/readMail');
+import { expect, type Page } from '@playwright/test';
+import { readLatestOtp } from '../utils/readMail';
 
-class BasePage {
-  constructor(page) {
+export class BasePage {
+  constructor(protected readonly page: Page) {
     this.page = page;
   }
 
-  async open(path = '/') {
+  async open(path = '/'): Promise<void> {
     await this.page.goto(path);
   }
 
-  async completeOtpIfShown(notBefore, { required = false, otpBaseline } = {}) {
+  async completeOtpIfShown(
+    notBefore: number,
+    { required = false, otpBaseline }: { required?: boolean; otpBaseline?: Set<string> } = {},
+  ): Promise<boolean> {
     const otpField = this.page.getByLabel(/Enter 4-Digit OTP|One-Time Password/i).first();
     try {
       await otpField.waitFor({ state: 'visible', timeout: required ? 10000 : 2500 });
     } catch (error) {
-      if (error?.name === 'TimeoutError') {
+      if (error instanceof Error && error.name === 'TimeoutError') {
         if (required) throw new Error('OTP verification was required, but the OTP form did not appear after login.');
         return false;
       }
@@ -36,11 +39,11 @@ class BasePage {
     return true;
   }
 
-  async assertDashboardRole(role) {
+  async assertDashboardRole(role: string): Promise<void> {
     await expect(this.page.getByText(`${role} Dashboard`, { exact: true })).toBeVisible();
   }
 
-  async logout() {
+  async logout(): Promise<void> {
     const menuTrigger = this.page.locator('header .MuiToolbar-root > div')
       .filter({ hasText: /Admin|Agent|System|Customer|Merchant/ })
       .last();
@@ -49,7 +52,7 @@ class BasePage {
     await expect(this.page).toHaveURL(/\/login(?:\?|$)/);
   }
 
-  async chooseMuiOption(label, option) {
+  async chooseMuiOption(label: string | RegExp, option: string | RegExp): Promise<void> {
     const labelElement = this.page.locator('label').filter({ hasText: label });
     await expect(labelElement).toHaveCount(1);
 
@@ -64,4 +67,3 @@ class BasePage {
   }
 }
 
-module.exports = { BasePage };

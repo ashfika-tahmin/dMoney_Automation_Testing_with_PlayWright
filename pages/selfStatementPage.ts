@@ -1,28 +1,28 @@
-const fs = require('fs/promises');
-const path = require('path');
-const { expect } = require('@playwright/test');
-const { BasePage } = require('./basePage');
+import fs from 'fs/promises';
+import path from 'path';
+import { expect } from '@playwright/test';
+import { BasePage } from './basePage';
 
-function csvEscape(value) {
+function csvEscape(value: unknown): string {
   const text = String(value ?? '');
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-function todayStamp(date = new Date()) {
+export function todayStamp(date: Date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
 
-class SelfStatementPage extends BasePage {
-  async openStatement() {
+export class SelfStatementPage extends BasePage {
+  async openStatement(): Promise<void> {
     await this.page.getByRole('link', { name: 'Self Statement' }).click();
     await expect(this.page.getByRole('heading', { name: /Transaction History/ })).toBeVisible();
     await expect(this.page.getByRole('table')).toBeVisible();
   }
 
-  async readAllRows() {
+  async readAllRows(): Promise<Record<string, string>[]> {
     const fromDate = this.page.getByLabel('From Date');
     const toDate = this.page.getByLabel('To Date');
     if (await fromDate.count()) await fromDate.fill('');
@@ -30,7 +30,7 @@ class SelfStatementPage extends BasePage {
 
     const table = this.page.getByRole('table');
     const headers = await table.locator('thead th').allTextContents();
-    const records = [];
+    const records: string[][] = [];
     const nextPage = this.page.getByRole('button', { name: 'Go to next page' });
 
     while (true) {
@@ -48,7 +48,7 @@ class SelfStatementPage extends BasePage {
     return records.map((cells) => Object.fromEntries(headers.map((header, index) => [header, cells[index]])));
   }
 
-  async saveCsv(rows) {
+  async saveCsv(rows: Record<string, string>[]): Promise<{ filename: string; filepath: string }> {
     if (!rows.length) throw new Error('Self Statement contains no rows; refusing to write an empty CSV.');
     const headers = Object.keys(rows[0]);
     const csv = [headers, ...rows.map((row) => headers.map((header) => row[header]))]
@@ -61,4 +61,3 @@ class SelfStatementPage extends BasePage {
   }
 }
 
-module.exports = { SelfStatementPage, todayStamp };

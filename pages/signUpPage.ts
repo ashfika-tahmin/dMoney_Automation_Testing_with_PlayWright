@@ -1,19 +1,33 @@
-const { expect } = require('@playwright/test');
-const { BasePage } = require('./basePage');
+import { expect } from '@playwright/test';
+import { BasePage } from './basePage';
 
-class SignUpPage extends BasePage {
-  async waitForRegistrationFeedback() {
+export interface AgentRegistrationData {
+  name: string;
+  email: string;
+  password: string;
+  newPassword: string;
+  phone: string;
+  nid: string;
+}
+
+export class SignUpPage extends BasePage {
+  async waitForRegistrationFeedback(): Promise<{ type?: 'alert' | 'otp'; message?: string }> {
     const feedback = await this.page.waitForFunction(() => {
       const alert = document.querySelector('[role="alert"]');
-      if (alert) return { type: 'alert', message: alert.innerText.trim() };
+      if (alert) return { type: 'alert', message: (alert as HTMLElement).innerText.trim() };
       if (document.querySelector('input[maxlength="4"]')) return { type: 'otp' };
       return false;
     }, null, { timeout: 10000 });
 
-    return feedback.jsonValue();
+    return await feedback.jsonValue() as { type?: 'alert' | 'otp'; message?: string };
   }
 
-  async registerAgent(agent) {
+  async registerAgent(agent: AgentRegistrationData): Promise<{
+    email: string;
+    successMessage?: string;
+    created: boolean;
+    alreadyRegistered: boolean;
+  }> {
     await this.open('/register');
     await this.page.getByLabel('Full Name').fill(agent.name);
     await this.page.getByLabel('Email Address').fill(agent.email);
@@ -49,4 +63,3 @@ class SignUpPage extends BasePage {
   }
 }
 
-module.exports = { SignUpPage };

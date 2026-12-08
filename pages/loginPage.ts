@@ -1,9 +1,9 @@
-const { expect } = require('@playwright/test');
-const { BasePage } = require('./basePage');
-const { getRecentOtpMessageIds } = require('../utils/readMail');
+import { expect } from '@playwright/test';
+import { BasePage } from './basePage';
+import { getRecentOtpMessageIds } from '../utils/readMail';
 
-class LoginPage extends BasePage {
-  async login(email, password, { requireOtp = true } = {}) {
+export class LoginPage extends BasePage {
+  async login(email: string, password: string, { requireOtp = true }: { requireOtp?: boolean } = {}): Promise<string> {
     await this.open('/login');
     await this.page.getByLabel('Email or Phone Number').fill(email);
     await this.page.getByLabel('Password').fill(password);
@@ -24,7 +24,7 @@ class LoginPage extends BasePage {
     return dashboardRole.innerText();
   }
 
-  async loginExpectingFailure(email, password) {
+  async loginExpectingFailure(email: string, password: string): Promise<void> {
     await this.open('/login');
     await this.page.getByLabel('Email or Phone Number').fill(email);
     await this.page.getByLabel('Password').fill(password);
@@ -34,4 +34,3 @@ class LoginPage extends BasePage {
   }
 }
 
-module.exports = { LoginPage };

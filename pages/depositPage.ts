@@ -1,8 +1,13 @@
-const { expect } = require('@playwright/test');
-const { BasePage } = require('./basePage');
+import { expect } from '@playwright/test';
+import { BasePage } from './basePage';
 
-class DepositPage extends BasePage {
-  async deposit(fromPhone, toPhone, amount, route = process.env.SYSTEM_DEPOSIT_PATH || '/agent/cash-in') {
+export class DepositPage extends BasePage {
+  async deposit(
+    fromPhone: string,
+    toPhone: string,
+    amount: number,
+    route = process.env.SYSTEM_DEPOSIT_PATH || '/agent/cash-in',
+  ): Promise<{ transactionId: string; fromPhone: string; toPhone: string; amount: number }> {
     await this.open(route);
     const recipient = this.page.getByLabel(
       /Agent Phone Number|Customer Phone Number|Receiver Phone Number|To Account|Account Phone Number|Phone Number/i,
@@ -20,10 +25,10 @@ class DepositPage extends BasePage {
   }
 
   async depositExpectingFailure(
-    toPhone,
-    amount,
+    toPhone: string,
+    amount: number,
     route = process.env.SYSTEM_DEPOSIT_PATH || '/agent/cash-in',
-  ) {
+  ): Promise<string> {
     await this.open(route);
     const recipient = this.page.getByLabel(
       /Agent Phone Number|Customer Phone Number|Receiver Phone Number|To Account|Account Phone Number|Phone Number/i,
@@ -33,14 +38,14 @@ class DepositPage extends BasePage {
     await amountInput.fill(String(amount));
 
     const nativeValidationMessage = await amountInput.evaluate((input) =>
-      input.checkValidity() ? '' : input.validationMessage,
+      (input as HTMLInputElement).checkValidity() ? '' : (input as HTMLInputElement).validationMessage,
     );
     const startedAt = Date.now();
     await this.page.getByRole('button', { name: /Cash In|Deposit|Submit/i }).last().click();
     await this.completeOtpIfShown(startedAt);
 
     if (nativeValidationMessage) {
-      expect(await amountInput.evaluate((input) => input.checkValidity())).toBe(false);
+      expect(await amountInput.evaluate((input) => (input as HTMLInputElement).checkValidity())).toBe(false);
       return nativeValidationMessage;
     }
 
@@ -54,7 +59,7 @@ class DepositPage extends BasePage {
     return message;
   }
 
-  async readBalance() {
+  async readBalance(): Promise<number> {
     const balanceButton = this.page.getByRole('button', { name: /^Balance(?:\s|$)/ });
     if (await balanceButton.count()) await balanceButton.click();
     const balanceText = await this.page.getByRole('button', { name: /৳\s*[\d,.]+/ }).innerText();
@@ -64,4 +69,3 @@ class DepositPage extends BasePage {
   }
 }
 
-module.exports = { DepositPage };

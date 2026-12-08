@@ -1,7 +1,7 @@
-const fs = require('fs');
-const path = require('path');
-const dotenv = require('dotenv');
-const { request } = require('@playwright/test');
+import fs from 'fs';
+import path from 'path';
+import dotenv from 'dotenv';
+import { request, type APIRequestContext, type APIResponse } from '@playwright/test';
 
 dotenv.config({ path: path.resolve(__dirname, '..', '.env') });
 
@@ -14,13 +14,39 @@ const OTP_TTL_MS = 2 * 60 * 1000;
 const GMAIL_CLOCK_SKEW_TOLERANCE_MS = 5_000;
 const STATE_FILE = path.resolve(__dirname, '..', '.otp-state.json');
 
-function extractOTP(emailContent) {
+export interface EmailMessage {
+  messageId: string;
+  receivedAt: number;
+  subject: string;
+  snippet: string;
+  body: string;
+  otp?: string;
+}
+
+interface GmailHeader {
+  name: string;
+  value: string;
+}
+
+interface GmailPart {
+  body?: { data?: string };
+  parts?: GmailPart[];
+}
+
+interface GmailMessage {
+  id?: string;
+  internalDate?: string;
+  snippet?: string;
+  payload?: { headers?: GmailHeader[] } & GmailPart;
+}
+
+export function extractOTP(emailContent: string): string {
   const otp = String(emailContent).match(/\b\d{4}\b/)?.[0];
   if (!otp) throw new Error('Could not find a 4-digit OTP in the Gmail message snippet.');
   return otp;
 }
 
-async function gmailClient() {
+async function gmailClient(): Promise<APIRequestContext> {
   const token = process.env.GMAIL_API_TOKEN?.trim();
   if (!token) {
     throw new Error('GMAIL_API_TOKEN is not set in .env. Add a Gmail access token without the "Bearer " prefix.');
@@ -34,7 +60,7 @@ async function gmailClient() {
   });
 }
 
-async function checkResponse(response, operation) {
+async function checkResponse(response: APIResponse, operation: string): Promise<void> {
   if (response.ok()) return;
 
   if (response.status() === 401) {
@@ -46,7 +72,12 @@ async function checkResponse(response, operation) {
   throw new Error(`Gmail ${operation} request failed: ${response.status()}.`);
 }
 
-async function gmailGet(api, url, options, operation) {
+async function gmailGet(
+  api: APIRequestContext,
+  url: string,
+  options: Parameters<APIRequestContext['get']>[1],
+  operation: string,
+): Promise<APIResponse> {
   try {
     return await api.get(url, options);
   } catch (error) {
@@ -61,25 +92,25 @@ function isRequestTimeout(error) {
   return error instanceof Error && error.name === 'TimeoutError';
 }
 
-function decodePart(part) {
+function decodePart(part: GmailPart): string {
   if (part.body?.data) return Buffer.from(part.body.data, 'base64url').toString('utf8');
   return (part.parts || []).map(decodePart).join('\n');
 }
 
-function getUsedMessageIds() {
+function getUsedMessageIds(): Set<string> {
   if (!fs.existsSync(STATE_FILE)) return new Set();
   const saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
   if (!Array.isArray(saved.usedMessageIds)) throw new Error(`Invalid OTP state file: ${STATE_FILE}`);
   return new Set(saved.usedMessageIds);
 }
 
-function markMessageUsed(messageId) {
+function markMessageUsed(messageId: string): void {
   const usedMessageIds = getUsedMessageIds();
   usedMessageIds.add(messageId);
   fs.writeFileSync(STATE_FILE, JSON.stringify({ usedMessageIds: [...usedMessageIds] }, null, 2), 'utf8');
 }
 
-function headerValue(headers, name) {
+function headerValue(headers: GmailHeader[] | undefined, name: string): string {
   return (headers || []).find((header) => header.name.toLowerCase() === name.toLowerCase())?.value || '';
 }
 
@@ -89,9 +120,17 @@ async function findLatestMessage({
   timeoutMs,
   requiredText,
   otpOnly = false,
-  ignoredMessageIds = new Set(),
+  ignoredMessageIds = new Set<string>(),
   allowClockSkew = false,
-}) {
+}: {
+  query: string;
+  notBefore?: number;
+  timeoutMs: number;
+  requiredText?: RegExp;
+  otpOnly?: boolean;
+  ignoredMessageIds?: Set<string>;
+  allowClockSkew?: boolean;
+}): Promise<EmailMessage> {
   const api = await gmailClient();
   const deadline = Date.now() + timeoutMs;
   const usedMessageIds = otpOnly ? getUsedMessageIds() : new Set();
@@ -113,7 +152,7 @@ async function findLatestMessage({
         continue;
       }
       await checkResponse(listResponse, 'list');
-      const { messages } = await listResponse.json();
+      const { messages } = await listResponse.json() as { messages?: GmailMessage[] };
 
       for (const item of messages || []) {
         if (!item.id || usedMessageIds.has(item.id) || ignoredMessageIds.has(item.id)) continue;
@@ -133,7 +172,7 @@ async function findLatestMessage({
           continue;
         }
         await checkResponse(mailResponse, 'read');
-        const message = await mailResponse.json();
+        const message = await mailResponse.json() as GmailMessage;
         const receivedAt = Number(message.internalDate);
         const earliestReceivedAt = notBefore - (allowClockSkew ? GMAIL_CLOCK_SKEW_TOLERANCE_MS : 0);
         if (!Number.isFinite(receivedAt) || receivedAt < earliestReceivedAt) continue;
@@ -178,12 +217,12 @@ async function findLatestMessage({
   }
 }
 
-async function getAuthenticatedGmailAddress() {
+export async function getAuthenticatedGmailAddress(): Promise<string> {
   const api = await gmailClient();
   try {
     const response = await gmailGet(api, GMAIL_PROFILE_URL, {}, 'profile');
     await checkResponse(response, 'profile');
-    const profile = await response.json();
+    const profile = await response.json() as { emailAddress?: string };
     if (!profile.emailAddress) {
       throw new Error('Gmail API did not return an email address for the access-token account.');
     }
@@ -193,7 +232,7 @@ async function getAuthenticatedGmailAddress() {
   }
 }
 
-async function getRecentOtpMessageIds() {
+export async function getRecentOtpMessageIds(): Promise<Set<string>> {
   const api = await gmailClient();
   try {
     const response = await gmailGet(api, GMAIL_MESSAGES_URL, {
@@ -201,19 +240,24 @@ async function getRecentOtpMessageIds() {
       timeout: 30_000,
     }, 'list');
     await checkResponse(response, 'list');
-    const { messages } = await response.json();
+    const { messages } = await response.json() as { messages?: GmailMessage[] };
     return new Set((messages || []).map((message) => message.id).filter(Boolean));
   } finally {
     await api.dispose();
   }
 }
 
-async function readLatestOtp({
+export async function readLatestOtp({
   notBefore = Date.now(),
   timeoutMs = OTP_TIMEOUT_MS,
   ignoredMessageIds,
   allowClockSkew = false,
-} = {}) {
+}: {
+  notBefore?: number;
+  timeoutMs?: number;
+  ignoredMessageIds?: Set<string>;
+  allowClockSkew?: boolean;
+} = {}): Promise<string> {
   const email = await findLatestMessage({
     query: 'newer_than:10m',
     notBefore,
@@ -223,23 +267,23 @@ async function readLatestOtp({
     ignoredMessageIds,
     allowClockSkew,
   });
+  if (!email.otp) throw new Error('Gmail returned an OTP email without an OTP value.');
   return email.otp;
 }
 
-async function readLatestEmail({
+export async function readLatestEmail({
   notBefore = Date.now(),
   timeoutMs = Number(process.env.OTP_TIMEOUT_MS || 90000),
   query = 'newer_than:10m',
   requiredText,
   allowClockSkew = false,
-} = {}) {
+}: {
+  notBefore?: number;
+  timeoutMs?: number;
+  query?: string;
+  requiredText?: RegExp;
+  allowClockSkew?: boolean;
+} = {}): Promise<EmailMessage> {
   return findLatestMessage({ query, notBefore, timeoutMs, requiredText, allowClockSkew });
 }
 
-module.exports = {
-  extractOTP,
-  getAuthenticatedGmailAddress,
-  getRecentOtpMessageIds,
-  readLatestOtp,
-  readLatestEmail,
-};

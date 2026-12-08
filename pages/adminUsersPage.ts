@@ -1,8 +1,8 @@
-const { expect } = require('@playwright/test');
-const { BasePage } = require('./basePage');
+import { expect, type Locator } from '@playwright/test';
+import { BasePage } from './basePage';
 
-class AdminUsersPage extends BasePage {
-  async searchUserByEmail(email) {
+export class AdminUsersPage extends BasePage {
+  async searchUserByEmail(email: string): Promise<Locator | null> {
     await this.open('/admin/users');
     await this.chooseMuiOption('Search Type', 'Search by Email');
     await this.page.getByLabel('Enter Email').fill(email);
@@ -15,19 +15,19 @@ class AdminUsersPage extends BasePage {
     return row;
   }
 
-  async findUserByEmail(email) {
+  async findUserByEmail(email: string): Promise<Locator> {
     const row = await this.searchUserByEmail(email);
     if (!row) throw new Error(`No user with email ${email} was found in the Admin User List.`);
     await expect(row).toHaveCount(1);
     return row;
   }
 
-  async getStatus(email) {
+  async getStatus(email: string): Promise<string> {
     const row = await this.findUserByEmail(email);
     return row.locator('td').nth(6).innerText();
   }
 
-  async getCustomerPhone(email) {
+  async getCustomerPhone(email: string): Promise<string> {
     const row = await this.searchUserByEmail(email);
     if (row) {
       await expect(row.locator('td').nth(5)).toHaveText('Customer');
@@ -52,7 +52,7 @@ class AdminUsersPage extends BasePage {
     return phone;
   }
 
-  async activateUser(email) {
+  async activateUser(email: string): Promise<void> {
     const row = await this.findUserByEmail(email);
     const statusCell = row.locator('td').nth(6);
     await expect(row.locator('td').nth(5)).toHaveText('Agent');
@@ -70,4 +70,3 @@ class AdminUsersPage extends BasePage {
   }
 }
 
-module.exports = { AdminUsersPage };

@@ -1,8 +1,8 @@
-const { expect } = require('@playwright/test');
-const { BasePage } = require('./basePage');
-const { readLatestEmail } = require('../utils/readMail');
+import { expect } from '@playwright/test';
+import { BasePage } from './basePage';
+import { readLatestEmail } from '../utils/readMail';
 
-function resetUrlFromEmail(body, portalUrl) {
+export function resetUrlFromEmail(body: string, portalUrl: string): string {
   const match = body.match(/https?:\/\/[^\s<>"']+/i);
   if (!match) throw new Error('Password reset email did not contain a reset URL.');
   const resetUrl = new URL(match[0].replace(/[).,]+$/, ''));
@@ -10,8 +10,8 @@ function resetUrlFromEmail(body, portalUrl) {
   return new URL(`${resetUrl.pathname}${resetUrl.search}${resetUrl.hash}`, portal).toString();
 }
 
-class PasswordResetPage extends BasePage {
-  async resetPassword(email, newPassword) {
+export class PasswordResetPage extends BasePage {
+  async resetPassword(email: string, newPassword: string): Promise<void> {
     await this.open('/forgot-password');
     await this.page.getByLabel('Email or Phone Number').fill(email);
     const requestedAt = Date.now();
@@ -36,7 +36,7 @@ class PasswordResetPage extends BasePage {
       .filter({ hasText: /password has been reset successfully|reset successfully/i })).toBeVisible();
   }
 
-  async rejectMismatchedPasswords(email, newPassword, confirmationPassword) {
+  async rejectMismatchedPasswords(email: string, newPassword: string, confirmationPassword: string): Promise<void> {
     await this.open('/forgot-password');
     await this.page.getByLabel('Email or Phone Number').fill(email);
     const requestedAt = Date.now();
@@ -60,4 +60,3 @@ class PasswordResetPage extends BasePage {
   }
 }
 
-module.exports = { PasswordResetPage };

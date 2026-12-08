@@ -1,9 +1,9 @@
-const { test } = require('@playwright/test');
-const { AdminUsersPage } = require('../pages/adminUsersPage');
-const { LoginPage } = require('../pages/loginPage');
-const { PasswordResetPage } = require('../pages/passwordResetPage');
-const { SignUpPage } = require('../pages/signUpPage');
-const { createAgentData, requiredEnv } = require('../support/scenario');
+import { test } from '@playwright/test';
+import { AdminUsersPage } from '../pages/adminUsersPage';
+import { LoginPage } from '../pages/loginPage';
+import { PasswordResetPage } from '../pages/passwordResetPage';
+import { SignUpPage } from '../pages/signUpPage';
+import { createAgentData, requiredEnv } from '../support/scenario';
 
 test('a newly registered Agent can reset their password independently', async ({ page }) => {
   const agent = await createAgentData({ useConfiguredEmail: false });
